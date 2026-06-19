@@ -81,26 +81,25 @@ body {
 /* CSS2D 标签层 */
 
 .h-label {
-  position: absolute;
   pointer-events: auto;
   font-size: 11px;
   font-weight: bold;
   text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
   cursor: pointer;
-  transform: translate(-50%, -50%);
   white-space: nowrap;
-  transition: color 0.3s;
+  margin-left: 6px;
+  margin-top: -6px;
 }
 .h-label.axial  { color: #ff6b6b; }  /* 红色 a键 */
 .h-label.eq     { color: #4ecdc4; }  /* 蓝色 e键 */
 .c-label {
-  position: absolute;
   pointer-events: none;
   font-size: 14px;
   font-weight: bold;
   color: #ffd700;
   text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
-  transform: translate(-50%, -50%);
+  margin-left: -5px;
+  margin-top: -5px;
 }
 
 /* 图例 */
@@ -813,7 +812,9 @@ function cubicInterp(points, t) {
 
 const smoothCurve = generateSmoothCurve(energyDataPoints, 200);
 
-const energyChart = new Chart(chartCtx, {
+let energyChart;
+try {
+  energyChart = new Chart(chartCtx, {
   type: 'line',
   data: {
     datasets: [
@@ -906,10 +907,15 @@ const energyChart = new Chart(chartCtx, {
       }
     }
   }
-});
+  });
+} catch (e) {
+  console.warn('Chart.js 初始化失败:', e.message);
+  energyChart = { data: { datasets: [{}, {}, {}] }, update: () => {} };
+}
 
 /** 更新能量曲线高亮位置 */
 function updateEnergyHighlight(confIdx) {
+  if (!energyChart) return;
   energyChart.data.datasets[2].data = [{ x: confIdx, y: confEnergies[Math.round(confIdx)] }];
   energyChart.update('none');
 }
