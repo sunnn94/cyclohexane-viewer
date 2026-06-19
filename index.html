@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>环己烷构象翻转 - 3D 交互查看器</title>
+<style>
+/* ===== 全局布局 ===== */
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: #1a1a2e;
+  color: #e0e0e0;
+  overflow: hidden;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+}
+
+/* ===== 顶部工具栏 ===== */
+#toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  background: #16213e;
+  border-bottom: 2px solid #0f3460;
+  z-index: 100;
+}
+#toolbar .title {
+  font-size: 1.2em;
+  font-weight: bold;
+  color: #e94560;
+  margin-right: 16px;
+  white-space: nowrap;
+}
+.btn {
+  padding: 8px 16px;
+  border: 1px solid #0f3460;
+  border-radius: 6px;
+  background: #1a1a2e;
+  color: #ccc;
+  cursor: pointer;
+  font-size: 0.9em;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.btn:hover { background: #0f3460; color: #fff; }
+.btn.active {
+  background: #e94560;
+  border-color: #e94560;
+  color: #fff;
+  font-weight: bold;
+}
+.btn.play { background: #2d6a4f; border-color: #40916c; }
+.btn.play:hover { background: #40916c; }
+.btn.pause { background: #bc6c25; border-color: #dda15e; }
+.btn.pause:hover { background: #dda15e; }
+.btn.camera { background: #1b4332; border-color: #2d6a4f; font-size:0.8em; padding:6px 10px; }
+.sep { width:1px; height:24px; background:#0f3460; margin:0 4px; }
+
+/* ===== 主内容区 ===== */
+#main {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* === 左侧 3D 视图 === */
+#view3d {
+  flex: 1;
+  position: relative;
+  background: radial-gradient(ellipse at center, #1a1a2e 0%, #0a0a1a 100%);
+  cursor: grab;
+}
+#view3d:active { cursor: grabbing; }
+#view3d canvas { display: block; }
+
+/* CSS2D 标签层 */
+#label-layer {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 10;
+}
+.h-label {
+  position: absolute;
+  pointer-events: auto;
+  font-size: 11px;
+  font-weight: bold;
+  text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  transition: color 0.3s;
+}
+.h-label.axial  { color: #ff6b6b; }  /* 红色 a键 */
+.h-label.eq     { color: #4ecdc4; }  /* 蓝色 e键 */
+.c-label {
+  position: absolute;
+  pointer-events: none;
+  font-size: 14px;
+  font-weight: bold;
+  color: #ffd700;
+  text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+  transform: translate(-50%, -50%);
+}
+
+/* 图例 */
+#legend {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  background: rgba(0,0,0,0.7);
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 0.8em;
+  z-index: 20;
+}
+#legend span { margin-right: 16px; }
+#legend .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; vertical-align:middle; }
+#legend .dot.red { background:#ff6b6b; }
+#legend .dot.blue { background:#4ecdc4; }
+
+/* === 右侧面板 === */
+#right-panel {
+  width: 400px;
+  min-width: 340px;
+  display: flex;
+  flex-direction: column;
+  background: #16213e;
+  border-left: 2px solid #0f3460;
+  overflow-y: auto;
+  padding: 10px;
+}
+
+/* 2D 简图 */
+#panel-2d {
+  background: rgba(0,0,0,0.3);
+  border-radius: 8px;
+  padding: 8px;
+  margin-bottom: 8px;
+}
+#panel-2d h3 {
+  text-align: center;
+  font-size: 0.95em;
+  color: #aaa;
+  margin-bottom: 4px;
+}
+#canvas-2d {
+  display: block;
+  width: 100%;
+  background: #fafaf8;
+  border-radius: 4px;
+}
+
+/* 能量曲线 */
+#panel-energy {
+  background: rgba(0,0,0,0.3);
+  border-radius: 8px;
+  padding: 8px;
+  margin-bottom: 8px;
+}
+#panel-energy h3 {
+  text-align: center;
+  font-size: 0.95em;
+  color: #aaa;
+  margin-bottom: 4px;
+}
+#chart-container {
+  position: relative;
+  width: 100%;
+  height: 200px;
+  background: #fafaf8;
+  border-radius: 4px;
+}
+#chart-container canvas { width:100%!important; height:100%!important; }
+
+/* 标签编辑区 */
+#panel-labels {
+  background: rgba(0,0,0,0.3);
+  border-radius: 8px;
+  padding: 8px;
+  flex: 1;
+  overflow-y: auto;
+}
+#panel-labels h3 {
+  text-align: center;
+  font-size: 0.95em;
+  color: #aaa;
+  margin-bottom: 6px;
+}
+.label-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+}
+.label-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78em;
+}
+.label-group .lbl {
+  width: 28px;
+  text-align: right;
+  color: #ffd700;
+  font-weight: bold;
+}
+.label-group input {
+  flex: 1;
+  width: 60px;
+  padding: 3px 5px;
+  border: 1px solid #0f3460;
+  border-radius: 3px;
+  background: #1a1a2e;
+  color: #e0e0e0;
+  font-size: 0.85em;
+}
+.label-group input.axial-in { border-left: 3px solid #ff6b6b; }
+.label-group input.eq-in    { border-left: 3px solid #4ecdc4; }
+
+/* 响应式 */
+@media (max-width: 900px) {
+  #main { flex-direction: column; }
+  #view3d { height: 50vh; }
+  #right-panel { width: 100%; min-width: 0; max-height: 50vh; }
+}
+</style>
+</head>
+<body>
+
+<!-- ===== 顶部工具栏 ===== -->
+<div id="toolbar">
+  <span class="title">⬡ 环己烷构象翻转</span>
+  <button class="btn active" data-idx="0">椅式</button>
+  <button class="btn" data-idx="1">半椅型</button>
+  <button class="btn" data-idx="2">扭船型</button>
+  <button class="btn" data-idx="3">船型</button>
+  <button class="btn" data-idx="4">扭船型'</button>
+  <button class="btn" data-idx="5">半椅型'</button>
+  <button class="btn" data-idx="6">椅式'</button>
+  <span class="sep"></span>
+  <button class="btn play" id="btn-auto">▶ 自动播放</button>
+  <button class="btn pause" id="btn-pause" style="display:none">⏸ 暂停</button>
+  <span class="sep"></span>
+  <button class="btn camera" data-view="top">俯视</button>
+  <button class="btn camera" data-view="front">正视</button>
+  <button class="btn camera" data-view="side">侧视</button>
+  <button class="btn camera" data-view="reset">复位视角</button>
+</div>
+
+<!-- ===== 主内容 ===== -->
+<div id="main">
+  <!-- 左侧 3D -->
+  <div id="view3d">
+    <div id="label-layer"></div>
+    <div id="legend">
+      <span><span class="dot red"></span> a键 (轴向)</span>
+      <span><span class="dot blue"></span> e键 (平伏)</span>
+      <span style="color:#ffd700">● 碳编号</span>
+    </div>
+  </div>
+
+  <!-- 右侧面板 -->
+  <div id="right-panel">
+    <!-- 2D 简图 -->
+    <div id="panel-2d">
+      <h3>二维结构简图</h3>
+      <canvas id="canvas-2d" width="340" height="260"></canvas>
+    </div>
+
+    <!-- 能量曲线 -->
+    <div id="panel-energy">
+      <h3>构象能量变化</h3>
+      <div id="chart-container"><canvas id="energy-chart"></canvas></div>
+    </div>
+
+    <!-- 氢标签编辑 -->
+    <div id="panel-labels">
+      <h3>氢原子标签 (点击输入框编辑)</h3>
+      <div class="label-grid" id="label-grid"></div>
+      <button class="btn" id="btn-reset-labels" style="margin-top:8px;width:100%">重置标签</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Three.js Import Map ===== -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js">
+</script>
+
+<script type="module">
+// ====================================================================
+// 环己烷构象翻转 3D 交互查看器
+// Three.js r160 + Chart.js v4 + OrbitControls + CSS2DRenderer
+// ====================================================================
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+// ====================================================================
+// 一、构象数据 — 7种构象的碳原子坐标 (单位: Å)
+// ====================================================================
+const conformationData = [
+  { // 0: 椅式 Chair
+    name: '椅式', energy: 0,
+    carbons: [
+      [ 1.26, 0.73, 0.00], [ 0.78,-0.79, 0.89], [-0.78,-0.79, 0.89],
+      [-1.26, 0.73, 0.00], [-0.78, 0.73,-0.89], [ 0.78, 0.73,-0.89]
+    ],
+    // a键方向符号: +1=沿CCC法线, -1=反CCC法线
+    aSigns: [1, -1, 1, -1, 1, -1]
+  },
+  { // 1: 半椅型 Half-chair
+    name: '半椅型', energy: 43,
+    carbons: [
+      [ 1.26, 0.38, 0.12], [ 0.78,-0.52, 0.78], [-0.78,-0.52, 0.65],
+      [-1.26, 0.38,-0.12], [-0.78, 1.05,-0.82], [ 0.78,-0.52,-0.82]
+    ],
+    aSigns: [1, -1, 1, -1, 1, -1]
+  },
+  { // 2: 扭船型 Twist-boat (D2对称)
+    name: '扭船型', energy: 23,
+    carbons: [
+      [ 1.10, 0.08, 0.28], [ 0.55,-0.78, 0.78], [-0.55,-0.78, 0.28],
+      [-1.10, 0.08,-0.28], [-0.55, 0.78,-0.78], [ 0.55, 0.78,-0.28]
+    ],
+    aSigns: [1, -1, 1, -1, 1, -1]
+  },
+  { // 3: 船型 Boat (C2v对称, C1/C4为旗杆)
+    name: '船型', energy: 28,
+    carbons: [
+      [ 1.35, 0.42, 0.00], [ 0.72,-0.38, 0.85], [-0.72,-0.38, 0.85],
+      [-1.35, 0.42, 0.00], [-0.72,-0.38,-0.85], [ 0.72,-0.38,-0.85]
+    ],
+    aSigns: [1, -1, 1, -1, 1, -1]
+  },
+  { // 4: 扭船型' (扭船型的镜面异构: z取反)
+    name: "扭船型'", energy: 23,
+    carbons: null, // 下方从扭船型复制并取反z
+    aSigns: [1, -1, 1, -1, 1, -1]
+  },
+  { // 5: 半椅型' (半椅型的镜面异构: z取反)
+    name: "半椅型'", energy: 43,
+    carbons: null,
+    aSigns: [1, -1, 1, -1, 1, -1]
+  },
+  { // 6: 椅式' (椅式的镜面异构: z取反)
+    name: "椅式'", energy: 0,
+    carbons: null,
+    aSigns: [1, -1, 1, -1, 1, -1]
+  }
+];
+
+// 为镜面构象生成碳坐标 (z取反)
+function mirrorCarbons(src) {
+  return src.map(c => [c[0], c[1], -c[2]]);
+}
+conformationData[4].carbons = mirrorCarbons(conformationData[2].carbons); // 扭船型' ← 扭船型z取反
+conformationData[5].carbons = mirrorCarbons(conformationData[1].carbons); // 半椅型' ← 半椅型z取反
+conformationData[6].carbons = mirrorCarbons(conformationData[0].carbons); // 椅式'   ← 椅式z取反
+
+// 构象名称简称
+const confNames = conformationData.map(d => d.name);
+const confEnergies = conformationData.map(d => d.energy);
+
+// ====================================================================
+// 二、全局状态
+// ====================================================================
+let currentConfIdx = 0;
+let targetConfIdx = 0;
+let animProgress = 1.0; // 0→1 过渡进度
+const ANIM_DURATION = 600; // ms
+let animStartTime = 0;
+let isPlaying = false;
+let playStep = 0;
+let playTimer = null;
+const PLAY_HOLD = 1500; // ms 每步停留
+const PLAY_TRANSITION = 600; // ms 过渡
+
+// 氢标签文字 (12个: C1a C1e C2a C2e ... C6a C6e)
+const defaultHLabels = [
+  'C1a Hax', 'C1e Heq', 'C2a Hax', 'C2e Heq',
+  'C3a Hax', 'C3e Heq', 'C4a Hax', 'C4e Heq',
+  'C5a Hax', 'C5e Heq', 'C6a Hax', 'C6e Heq'
+];
+let hLabels = [...defaultHLabels];
+
+// ====================================================================
+// 三、Three.js 初始化
+// ====================================================================
+const container = document.getElementById('view3d');
+const labelLayer = document.getElementById('label-layer');
+
+// 场景
+const scene = new THREE.Scene();
+
+// 相机
+const camera = new THREE.PerspectiveCamera(50, 2, 0.1, 50);
+camera.position.set(5, 2.5, 6);
+camera.lookAt(0, 0, 0);
+
+// 渲染器
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+container.appendChild(renderer.domElement);
+
+// CSS2D 渲染器
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.domElement.id = 'css-label-renderer';
+labelRenderer.domElement.style.position = 'absolute';
+labelRenderer.domElement.style.top = '0';
+labelRenderer.domElement.style.left = '0';
+labelRenderer.domElement.style.pointerEvents = 'none';
+container.appendChild(labelRenderer.domElement);
+
+// OrbitControls
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.target.set(0, 0, 0);
+controls.update();
+
+// 光照
+const ambientLight = new THREE.AmbientLight(0x404060, 3);
+scene.add(ambientLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 4);
+dirLight.position.set(8, 12, 6);
+scene.add(dirLight);
+const dirLight2 = new THREE.DirectionalLight(0x8899cc, 2);
+dirLight2.position.set(-4, -2, -3);
+scene.add(dirLight2);
+
+// 地面参考网格
+const gridHelper = new THREE.PolarGridHelper(3, 32, 24, 64, 0x333355, 0x222233);
+scene.add(gridHelper);
+
+// ====================================================================
+// 四、3D 模型对象
+// ====================================================================
+
+// 材质
+const carbonMat = new THREE.MeshStandardMaterial({ color: 0x888899, roughness: 0.35, metalness: 0.15 });
+const bondMat = new THREE.MeshStandardMaterial({ color: 0x666677, roughness: 0.5, metalness: 0.1 });
+const axialMat = new THREE.MeshStandardMaterial({ color: 0xff4444, roughness: 0.3, metalness: 0.2, emissive: 0x330000 });
+const eqMat = new THREE.MeshStandardMaterial({ color: 0x44aacc, roughness: 0.3, metalness: 0.2, emissive: 0x001111 });
+const hSphereMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.05 });
+
+// 几何体缓存
+const carbonGeo = new THREE.SphereGeometry(0.25, 32, 32);
+const hSphereGeo = new THREE.SphereGeometry(0.15, 24, 24);
+const bondCylGeo = new THREE.CylinderGeometry(0.08, 0.08, 1, 12, 1);
+
+// 场景对象组
+const mainGroup = new THREE.Group();
+scene.add(mainGroup);
+
+// 碳球体
+const carbonMeshes = [];
+for (let i = 0; i < 6; i++) {
+  const mesh = new THREE.Mesh(carbonGeo, carbonMat);
+  mesh.castShadow = true;
+  mainGroup.add(mesh);
+  carbonMeshes.push(mesh);
+}
+
+// C-C 键 (6根)
+const ccBondMeshes = [];
+for (let i = 0; i < 6; i++) {
+  const mesh = new THREE.Mesh(bondCylGeo, bondMat);
+  mesh.castShadow = true;
+  mainGroup.add(mesh);
+  ccBondMeshes.push(mesh);
+}
+
+// a键 (轴向氢, 6根柱+球)
+const axialBondMeshes = [];
+const axialSphereMeshes = [];
+for (let i = 0; i < 6; i++) {
+  const bondMesh = new THREE.Mesh(bondCylGeo, axialMat);
+  bondMesh.castShadow = true;
+  mainGroup.add(bondMesh);
+  axialBondMeshes.push(bondMesh);
+  const sphereMesh = new THREE.Mesh(hSphereGeo, hSphereMat);
+  sphereMesh.castShadow = true;
+  sphereMesh.userData = { carbonIdx: i, type: 'a' };
+  mainGroup.add(sphereMesh);
+  axialSphereMeshes.push(sphereMesh);
+}
+
+// e键 (平伏氢, 6根柱+球)
+const eqBondMeshes = [];
+const eqSphereMeshes = [];
+for (let i = 0; i < 6; i++) {
+  const bondMesh = new THREE.Mesh(bondCylGeo, eqMat);
+  bondMesh.castShadow = true;
+  mainGroup.add(bondMesh);
+  eqBondMeshes.push(bondMesh);
+  const sphereMesh = new THREE.Mesh(hSphereGeo, hSphereMat);
+  sphereMesh.castShadow = true;
+  sphereMesh.userData = { carbonIdx: i, type: 'e' };
+  mainGroup.add(sphereMesh);
+  eqSphereMeshes.push(sphereMesh);
+}
+
+// CSS2D 标签: 碳编号
+const carbonLabels = [];
+for (let i = 0; i < 6; i++) {
+  const div = document.createElement('div');
+  div.className = 'c-label';
+  div.textContent = (i + 1);
+  const label = new CSS2DObject(div);
+  label.userData = { carbonIdx: i };
+  mainGroup.add(label);
+  carbonLabels.push(label);
+}
+
+// CSS2D 标签: 氢标签
+const axialLabels = [];
+const eqLabels = [];
+for (let i = 0; i < 6; i++) {
+  const divA = document.createElement('div');
+  divA.className = 'h-label axial';
+  divA.textContent = 'Hax';
+  const labelA = new CSS2DObject(divA);
+  labelA.userData = { carbonIdx: i, type: 'a' };
+  mainGroup.add(labelA);
+  axialLabels.push(labelA);
+
+  const divE = document.createElement('div');
+  divE.className = 'h-label eq';
+  divE.textContent = 'Heq';
+  const labelE = new CSS2DObject(divE);
+  labelE.userData = { carbonIdx: i, type: 'e' };
+  mainGroup.add(labelE);
+  eqLabels.push(labelE);
+}
+
+// ====================================================================
+// 五、几何计算工具函数
+// ====================================================================
+
+/** 将圆柱体放置在 p1→p2 的中点并对齐方向 */
+function placeCylinder(mesh, p1, p2) {
+  const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+  const dir = new THREE.Vector3().subVectors(p2, p1);
+  const len = dir.length();
+  mesh.position.copy(mid);
+  mesh.scale.y = len;
+  // 默认圆柱沿Y轴, 需要旋转到目标方向
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  const quat = new THREE.Quaternion().setFromUnitVectors(yAxis, dir.normalize());
+  mesh.setRotationFromQuaternion(quat);
+}
+
+/** 根据CCC平面法线计算a键和e键方向, aSign=+1或-1 */
+function computeHydrogenDirections(cPrev, cCurr, cNext, aSign) {
+  const v1 = new THREE.Vector3().subVectors(cPrev, cCurr).normalize();
+  const v2 = new THREE.Vector3().subVectors(cNext, cCurr).normalize();
+  const normal = new THREE.Vector3().crossVectors(v1, v2).normalize();
+  // a键方向
+  const aDir = normal.clone().multiplyScalar(aSign);
+  // 等分线方向 (指向环外)
+  const bisector = new THREE.Vector3().addVectors(v1, v2).normalize().multiplyScalar(-1);
+  // e键方向 = bisector中垂直于aDir的分量
+  const eDir = bisector.clone().addScaledVector(aDir, -bisector.dot(aDir)).normalize();
+  return { aDir, eDir, normal };
+}
+
+/** 获取指定构象的所有碳原子位置 (线性插值) */
+function getCarbonPositions(confIdx, progress) {
+  // 在相邻构象之间插值
+  const idx0 = Math.floor(confIdx);
+  const idx1 = Math.min(idx0 + 1, 6);
+  const t = confIdx - idx0;
+  const c0 = conformationData[idx0].carbons;
+  const c1 = conformationData[idx1].carbons;
+  const positions = [];
+  for (let i = 0; i < 6; i++) {
+    const x = c0[i][0] + (c1[i][0] - c0[i][0]) * t;
+    const y = c0[i][1] + (c1[i][1] - c0[i][1]) * t;
+    const z = c0[i][2] + (c1[i][2] - c0[i][2]) * t;
+    positions.push(new THREE.Vector3(x, y, z));
+  }
+  return positions;
+}
+
+/** 获取插值后的a键符号 */
+function getASigns(confIdx) {
+  const idx0 = Math.floor(confIdx);
+  const s0 = conformationData[idx0].aSigns;
+  if (confIdx === idx0 || idx0 >= 6) return s0;
+  const s1 = conformationData[idx0 + 1].aSigns;
+  // 符号离散, 使用最近构象的符号
+  const t = confIdx - idx0;
+  return t < 0.5 ? s0 : s1;
+}
+
+// ====================================================================
+// 六、更新3D场景
+// ====================================================================
+
+function updateScene(confIdx) {
+  const carbons = getCarbonPositions(confIdx, 0);
+  const aSigns = getASigns(confIdx);
+  const BOND_LEN = 1.09; // C-H键长 Å
+
+  // 更新碳球体位置
+  for (let i = 0; i < 6; i++) {
+    carbonMeshes[i].position.copy(carbons[i]);
+  }
+
+  // 更新C-C键
+  for (let i = 0; i < 6; i++) {
+    const j = (i + 1) % 6;
+    placeCylinder(ccBondMeshes[i], carbons[i], carbons[j]);
+  }
+
+  // 计算所有氢位置
+  const aPositions = [];
+  const ePositions = [];
+  for (let i = 0; i < 6; i++) {
+    const prev = carbons[(i + 5) % 6];
+    const curr = carbons[i];
+    const next = carbons[(i + 1) % 6];
+    const { aDir, eDir } = computeHydrogenDirections(prev, curr, next, aSigns[i]);
+    aPositions.push(curr.clone().addScaledVector(aDir, BOND_LEN));
+    ePositions.push(curr.clone().addScaledVector(eDir, BOND_LEN));
+  }
+
+  // 更新a键柱+球
+  for (let i = 0; i < 6; i++) {
+    placeCylinder(axialBondMeshes[i], carbons[i], aPositions[i]);
+    axialSphereMeshes[i].position.copy(aPositions[i]);
+  }
+
+  // 更新e键柱+球
+  for (let i = 0; i < 6; i++) {
+    placeCylinder(eqBondMeshes[i], carbons[i], ePositions[i]);
+    eqSphereMeshes[i].position.copy(ePositions[i]);
+  }
+
+  // 更新碳编号标签 (位置微偏移以不遮挡球体)
+  for (let i = 0; i < 6; i++) {
+    const offset = carbons[i].clone().normalize().multiplyScalar(0.4);
+    carbonLabels[i].position.copy(carbons[i]).add(offset);
+  }
+
+  // 更新氢标签
+  for (let i = 0; i < 6; i++) {
+    const aOff = aPositions[i].clone().sub(carbons[i]).normalize().multiplyScalar(0.35);
+    axialLabels[i].position.copy(aPositions[i]).add(aOff);
+    const eOff = ePositions[i].clone().sub(carbons[i]).normalize().multiplyScalar(0.35);
+    eqLabels[i].position.copy(ePositions[i]).add(eOff);
+  }
+
+  // 更新CSS2D标签文字
+  for (let i = 0; i < 6; i++) {
+    axialLabels[i].element.textContent = hLabels[i * 2];
+    eqLabels[i].element.textContent = hLabels[i * 2 + 1];
+  }
+}
+
+// ====================================================================
+// 七、2D 简图 (Canvas)
+// ====================================================================
+
+const canvas2d = document.getElementById('canvas-2d');
+const ctx2d = canvas2d.getContext('2d');
+
+function draw2DDiagram(confIdx) {
+  const W = canvas2d.width;
+  const H = canvas2d.height;
+  ctx2d.clearRect(0, 0, W, H);
+
+  // 背景
+  ctx2d.fillStyle = '#fafaf8';
+  ctx2d.fillRect(0, 0, W, H);
+
+  const cx = W / 2;
+  const cy = H / 2;
+  const R = 70; // 六边形半径
+
+  // 六边形顶点 (从顶部顺时针, C1在右上)
+  const angles = [60, 0, -60, -120, 180, 120]; // 度, C1~C6
+  const vertices = angles.map(a => {
+    const rad = a * Math.PI / 180;
+    return { x: cx + R * Math.cos(rad), y: cy - R * Math.sin(rad) };
+  });
+
+  // 获取当前构象的a键方向 (判断各碳a键是上还是下)
+  const carbons = getCarbonPositions(confIdx, 0);
+  const aSigns = getASigns(confIdx);
+  const aIsUp = [];
+  for (let i = 0; i < 6; i++) {
+    const prev = carbons[(i + 5) % 6];
+    const curr = carbons[i];
+    const next = carbons[(i + 1) % 6];
+    const { aDir } = computeHydrogenDirections(prev, curr, next, aSigns[i]);
+    aIsUp.push(aDir.y > 0); // y>0 = 向上
+  }
+  const eIsUp = aIsUp.map(v => !v);
+
+  // 画六边形边框
+  ctx2d.strokeStyle = '#555';
+  ctx2d.lineWidth = 2;
+  ctx2d.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const v = vertices[i];
+    if (i === 0) ctx2d.moveTo(v.x, v.y);
+    else ctx2d.lineTo(v.x, v.y);
+  }
+  ctx2d.closePath();
+  ctx2d.stroke();
+
+  // 画a/e键短线和碳编号
+  const bondLen = 28;
+  for (let i = 0; i < 6; i++) {
+    const v = vertices[i];
+    // 碳编号
+    ctx2d.fillStyle = '#333';
+    ctx2d.font = 'bold 13px "Segoe UI","PingFang SC"';
+    ctx2d.textAlign = 'center';
+    ctx2d.textBaseline = 'middle';
+    // 编号偏移到顶点外侧
+    const cxOff = cx + (v.x - cx) * 0.25;
+    const cyOff = cy + (v.y - cy) * 0.25;
+    ctx2d.fillText(i + 1, (v.x + cxOff) / 2, (v.y + cyOff) / 2);
+
+    // a键
+    ctx2d.strokeStyle = '#ff4444';
+    ctx2d.lineWidth = 2.5;
+    ctx2d.beginPath();
+    ctx2d.moveTo(v.x, v.y);
+    const aY = aIsUp[i] ? v.y - bondLen : v.y + bondLen;
+    ctx2d.lineTo(v.x, aY);
+    ctx2d.stroke();
+    // a键标签
+    ctx2d.fillStyle = '#cc0000';
+    ctx2d.font = '9px "Segoe UI","PingFang SC"';
+    const aLabelY = aIsUp[i] ? v.y - bondLen - 10 : v.y + bondLen + 12;
+    ctx2d.fillText(hLabels[i * 2], v.x, aLabelY);
+
+    // e键 (水平方向偏移)
+    ctx2d.strokeStyle = '#44aacc';
+    ctx2d.lineWidth = 2.5;
+    ctx2d.beginPath();
+    ctx2d.moveTo(v.x, v.y);
+    const eDir = { x: v.x - cx, y: v.y - cy };
+    const eLen = Math.sqrt(eDir.x * eDir.x + eDir.y * eDir.y) || 1;
+    const eX = v.x + (eDir.x / eLen) * bondLen;
+    const eY = v.y + (eDir.y / eLen) * bondLen;
+    // e键带小角度
+    const eTilt = eIsUp[i] ? -8 : 8;
+    ctx2d.lineTo(eX, eY + eTilt);
+    ctx2d.stroke();
+    // e键标签
+    ctx2d.fillStyle = '#006688';
+    ctx2d.font = '9px "Segoe UI","PingFang SC"';
+    ctx2d.fillText(hLabels[i * 2 + 1], eX + (eDir.x / eLen) * 10, eY + eTilt + (eIsUp[i] ? -8 : 12));
+  }
+
+  // 标题
+  ctx2d.fillStyle = '#333';
+  ctx2d.font = 'bold 14px "Segoe UI","PingFang SC"';
+  ctx2d.textAlign = 'center';
+  ctx2d.fillText(confNames[Math.round(confIdx)], cx, H - 15);
+}
+
+// ====================================================================
+// 八、Chart.js 能量曲线
+// ====================================================================
+
+const chartCtx = document.getElementById('energy-chart').getContext('2d');
+const energyDataPoints = confEnergies.map((e, i) => ({ x: i, y: e }));
+
+// 平滑插值点 (用于贝塞尔曲线)
+function generateSmoothCurve(points, numPoints) {
+  const result = [];
+  for (let i = 0; i < numPoints; i++) {
+    const t = i / (numPoints - 1) * (points.length - 1);
+    result.push({ x: t, y: cubicInterp(points, t) });
+  }
+  return result;
+}
+
+function cubicInterp(points, t) {
+  const i = Math.min(Math.floor(t), points.length - 2);
+  const t0 = i;
+  const t1 = i + 1;
+  const localT = (t - t0) / (t1 - t0);
+  // Catmull-Rom 样条
+  const p0 = points[Math.max(0, i - 1)];
+  const p1 = points[i];
+  const p2 = points[Math.min(points.length - 1, i + 1)];
+  const p3 = points[Math.min(points.length - 1, i + 2)];
+  const t2 = localT * localT;
+  const t3 = t2 * localT;
+  // 张力=0.4
+  const tension = 0.4;
+  const m0 = (p2.y - p0.y) / (p0.x !== p2.x ? Math.max(p2.x - p0.x, 0.001) : 0.001) * (1 - tension);
+  const m1 = (p3.y - p1.y) / (p1.x !== p3.x ? Math.max(p3.x - p1.x, 0.001) : 0.001) * (1 - tension);
+  return (2*t3 - 3*t2 + 1) * p1.y + (t3 - 2*t2 + localT) * m0 + (-2*t3 + 3*t2) * p2.y + (t3 - t2) * m1;
+}
+
+const smoothCurve = generateSmoothCurve(energyDataPoints, 200);
+
+const energyChart = new Chart(chartCtx, {
+  type: 'line',
+  data: {
+    datasets: [
+      {
+        label: '能量曲线',
+        data: smoothCurve,
+        borderColor: '#e94560',
+        borderWidth: 2.5,
+        pointRadius: 0,
+        tension: 0,
+        fill: false,
+        parsing: { xAxisKey: 'x', yAxisKey: 'y' }
+      },
+      {
+        label: '构象点',
+        data: energyDataPoints,
+        backgroundColor: '#333',
+        borderColor: '#333',
+        pointRadius: 6,
+        pointHoverRadius: 9,
+        tension: 0,
+        parsing: { xAxisKey: 'x', yAxisKey: 'y' },
+        showLine: false
+      },
+      {
+        label: '当前位置',
+        data: [{ x: 0, y: 0 }],
+        backgroundColor: '#e94560',
+        borderColor: '#fff',
+        borderWidth: 2,
+        pointRadius: 9,
+        pointHoverRadius: 12,
+        tension: 0,
+        parsing: { xAxisKey: 'x', yAxisKey: 'y' },
+        showLine: false
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: ctx => {
+            const idx = Math.round(ctx.parsed.x);
+            if (idx >= 0 && idx < confNames.length) {
+              return `${confNames[idx]}: ${confEnergies[idx]} kJ/mol`;
+            }
+            return `${ctx.parsed.y.toFixed(1)} kJ/mol`;
+          }
+        }
+      }
+    },
+    scales: {
+      x: {
+        type: 'linear',
+        min: -0.2,
+        max: 6.2,
+        ticks: {
+          stepSize: 1,
+          callback: v => {
+            const idx = Math.round(v);
+            return idx >= 0 && idx < confNames.length ? confNames[idx] : '';
+          }
+        },
+        grid: { color: '#ddd' }
+      },
+      y: {
+        min: -5,
+        max: 50,
+        title: { display: true, text: 'kJ/mol' },
+        grid: { color: '#eee' }
+      }
+    },
+    onClick: (event, elements) => {
+      if (elements.length > 0) {
+        const el = elements[0];
+        const xVal = el.element?.$context?.parsed?.x ?? el.parsed?.x;
+        if (xVal !== undefined) {
+          const idx = Math.round(xVal);
+          if (idx >= 0 && idx < 7) {
+            switchToConformation(idx);
+          }
+        }
+      }
+    }
+  }
+});
+
+/** 更新能量曲线高亮位置 */
+function updateEnergyHighlight(confIdx) {
+  energyChart.data.datasets[2].data = [{ x: confIdx, y: confEnergies[Math.round(confIdx)] }];
+  energyChart.update('none');
+}
+
+// ====================================================================
+// 九、动画系统
+// ====================================================================
+
+function switchToConformation(idx) {
+  if (targetConfIdx === idx && animProgress >= 1.0) return;
+  targetConfIdx = idx;
+  animStartTime = performance.now();
+  animProgress = 0;
+  // 更新按钮状态
+  document.querySelectorAll('#toolbar .btn[data-idx]').forEach(b => {
+    b.classList.toggle('active', parseInt(b.dataset.idx) === idx);
+  });
+  // 如果正在自动播放, 重置步
+  if (isPlaying) {
+    playStep = idx;
+  }
+}
+
+let lastRenderTime = 0;
+function animate(timestamp) {
+  requestAnimationFrame(animate);
+
+  const dt = lastRenderTime ? timestamp - lastRenderTime : 16;
+  lastRenderTime = timestamp;
+
+  // 动画过渡
+  if (animProgress < 1.0) {
+    const elapsed = timestamp - animStartTime;
+    animProgress = Math.min(elapsed / ANIM_DURATION, 1.0);
+    // easeInOutCubic
+    const t = animProgress < 0.5
+      ? 4 * animProgress * animProgress * animProgress
+      : 1 - Math.pow(-2 * animProgress + 2, 3) / 2;
+    const displayIdx = currentConfIdx + (targetConfIdx - currentConfIdx) * t;
+    updateScene(displayIdx);
+    updateEnergyHighlight(displayIdx);
+    draw2DDiagram(displayIdx);
+    if (animProgress >= 1.0) {
+      currentConfIdx = targetConfIdx;
+      updateScene(currentConfIdx);
+      updateEnergyHighlight(currentConfIdx);
+      draw2DDiagram(currentConfIdx);
+    }
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+
+  // 更新CSS标签的屏幕位置 (手动, 因为CSS2DRenderer的dom定位方式不同)
+  updateCSSLabels();
+}
+
+/** 将3D世界坐标投影到屏幕坐标并更新DOM元素位置 */
+function updateCSSLabels() {
+  const allLabels = [...carbonLabels, ...axialLabels, ...eqLabels];
+  const rect = renderer.domElement.getBoundingClientRect();
+  const halfW = rect.width / 2;
+  const halfH = rect.height / 2;
+
+  allLabels.forEach(label => {
+    const pos = new THREE.Vector3();
+    label.getWorldPosition(pos);
+    pos.project(camera);
+    const screenX = (pos.x * halfW) + halfW + rect.left;
+    const screenY = -(pos.y * halfH) + halfH + rect.top;
+    label.element.style.left = screenX + 'px';
+    label.element.style.top = screenY + 'px';
+    // 根据z深度调整透明度
+    const opacity = pos.z < 1 ? 1 : Math.max(0.2, 1 - (pos.z - 1) * 0.5);
+    label.element.style.opacity = opacity;
+  });
+}
+
+// ====================================================================
+// 十、自动播放
+// ====================================================================
+
+function startAutoPlay() {
+  if (isPlaying) return;
+  isPlaying = true;
+  document.getElementById('btn-auto').style.display = 'none';
+  document.getElementById('btn-pause').style.display = '';
+  playStep = Math.round(currentConfIdx);
+  doPlayStep();
+}
+
+function stopAutoPlay() {
+  isPlaying = false;
+  document.getElementById('btn-auto').style.display = '';
+  document.getElementById('btn-pause').style.display = 'none';
+  if (playTimer) clearTimeout(playTimer);
+}
+
+function doPlayStep() {
+  if (!isPlaying) return;
+  switchToConformation(playStep);
+  playTimer = setTimeout(() => {
+    playStep = (playStep + 1) % 7;
+    doPlayStep();
+  }, PLAY_HOLD + ANIM_DURATION);
+}
+
+// ====================================================================
+// 十一、相机预设
+// ====================================================================
+
+function setCameraView(view) {
+  const target = new THREE.Vector3(0, 0, 0);
+  let pos;
+  switch (view) {
+    case 'top':
+      pos = new THREE.Vector3(0, 8, 0.01);
+      break;
+    case 'front':
+      pos = new THREE.Vector3(0, 0, 8);
+      break;
+    case 'side':
+      pos = new THREE.Vector3(8, 0, 0);
+      break;
+    case 'reset':
+    default:
+      pos = new THREE.Vector3(5, 2.5, 6);
+      break;
+  }
+  // 平滑过渡
+  const startPos = camera.position.clone();
+  const startTarget = controls.target.clone();
+  const startTime = performance.now();
+  const duration = 800;
+
+  function animCam(ts) {
+    const t = Math.min((ts - startTime) / duration, 1);
+    const ease = t < 0.5 ? 2*t*t : -1+(4-2*t)*t;
+    camera.position.lerpVectors(startPos, pos, ease);
+    controls.target.lerpVectors(startTarget, target, ease);
+    if (t < 1) {
+      requestAnimationFrame(animCam);
+    }
+  }
+  requestAnimationFrame(animCam);
+}
+
+// ====================================================================
+// 十二、UI事件绑定
+// ====================================================================
+
+// 构象按钮
+document.querySelectorAll('#toolbar .btn[data-idx]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const idx = parseInt(btn.dataset.idx);
+    switchToConformation(idx);
+  });
+});
+
+// 自动播放
+document.getElementById('btn-auto').addEventListener('click', startAutoPlay);
+document.getElementById('btn-pause').addEventListener('click', stopAutoPlay);
+
+// 相机预设
+document.querySelectorAll('.btn.camera').forEach(btn => {
+  btn.addEventListener('click', () => {
+    setCameraView(btn.dataset.view);
+  });
+});
+
+// 重置氢标签
+document.getElementById('btn-reset-labels').addEventListener('click', () => {
+  hLabels = [...defaultHLabels];
+  updateLabelInputs();
+  updateScene(currentConfIdx);
+});
+
+// ====================================================================
+// 十三、氢标签编辑区
+// ====================================================================
+
+const labelGrid = document.getElementById('label-grid');
+
+function buildLabelInputs() {
+  labelGrid.innerHTML = '';
+  for (let i = 0; i < 6; i++) {
+    for (const type of ['a', 'e']) {
+      const idx = i * 2 + (type === 'a' ? 0 : 1);
+      const group = document.createElement('div');
+      group.className = 'label-group';
+
+      const lbl = document.createElement('span');
+      lbl.className = 'lbl';
+      lbl.textContent = `C${i + 1}${type}:`;
+
+      const input = document.createElement('input');
+      input.className = type === 'a' ? 'axial-in' : 'eq-in';
+      input.value = hLabels[idx];
+      input.dataset.idx = idx;
+      input.addEventListener('input', () => {
+        hLabels[parseInt(input.dataset.idx)] = input.value;
+        updateScene(currentConfIdx);
+        draw2DDiagram(currentConfIdx);
+      });
+
+      group.appendChild(lbl);
+      group.appendChild(input);
+      labelGrid.appendChild(group);
+    }
+  }
+}
+
+function updateLabelInputs() {
+  const inputs = labelGrid.querySelectorAll('input');
+  inputs.forEach(inp => {
+    const idx = parseInt(inp.dataset.idx);
+    if (inp.value !== hLabels[idx]) {
+      inp.value = hLabels[idx];
+    }
+  });
+}
+
+buildLabelInputs();
+
+// ====================================================================
+// 十四、响应式大小调整
+// ====================================================================
+
+function resize() {
+  const rect = container.getBoundingClientRect();
+  const w = rect.width;
+  const h = rect.height;
+  if (w <= 0 || h <= 0) return;
+  renderer.setSize(w, h);
+  labelRenderer.setSize(w, h);
+  camera.aspect = w / Math.max(h, 1);
+  camera.updateProjectionMatrix();
+}
+
+window.addEventListener('resize', resize);
+
+// ====================================================================
+// 十五、键盘快捷键
+// ====================================================================
+
+window.addEventListener('keydown', (e) => {
+  const key = e.key.toLowerCase();
+  if (key >= '0' && key <= '6') {
+    const idx = parseInt(key);
+    switchToConformation(idx);
+  } else if (key === ' ') {
+    e.preventDefault();
+    isPlaying ? stopAutoPlay() : startAutoPlay();
+  } else if (key === 'arrowleft') {
+    switchToConformation(Math.max(0, Math.round(currentConfIdx) - 1));
+  } else if (key === 'arrowright') {
+    switchToConformation(Math.min(6, Math.round(currentConfIdx) + 1));
+  } else if (key === 't') {
+    setCameraView('top');
+  } else if (key === 'f') {
+    setCameraView('front');
+  } else if (key === 's' && !e.ctrlKey) {
+    setCameraView('side');
+  } else if (key === 'r' && !e.ctrlKey) {
+    setCameraView('reset');
+  }
+});
+
+// ====================================================================
+// 十六、启动
+// ====================================================================
+
+function init() {
+  resize();
+  updateScene(currentConfIdx);
+  draw2DDiagram(currentConfIdx);
+  updateEnergyHighlight(currentConfIdx);
+  requestAnimationFrame(animate);
+}
+
+init();
+
+console.log('✅ 环己烷构象翻转查看器已就绪');
+console.log('   鼠标: 旋转/平移/缩放');
+console.log('   键盘: 0-6 切换构象 | 空格 播放/暂停 | ←→ 前后切换 | T/F/S/R 视角');
+console.log('   点击能量曲线数据点可切换构象');
+</script>
+
+</body>
+</html>
