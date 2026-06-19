@@ -383,7 +383,6 @@ let isPlaying = false;
 let playStep = 0;
 let playTimer = null;
 const PLAY_HOLD = 1500; // ms 每步停留
-const PLAY_TRANSITION = 600; // ms 过渡
 
 // 氢标签文字 (12个: C1a C1e C2a C2e ... C6a C6e)
 const defaultHLabels = [
@@ -576,8 +575,8 @@ function computeHydrogenDirections(cPrev, cCurr, cNext, aSign) {
   return { aDir, eDir, normal };
 }
 
-/** 获取指定构象的所有碳原子位置 (线性插值) */
-function getCarbonPositions(confIdx, progress) {
+/** 获取指定构象的所有碳原子位置 (confIdx可为小数以实现插值) */
+function getCarbonPositions(confIdx) {
   // 在相邻构象之间插值
   const idx0 = Math.floor(confIdx);
   const idx1 = Math.min(idx0 + 1, 6);
@@ -610,7 +609,7 @@ function getASigns(confIdx) {
 // ====================================================================
 
 function updateScene(confIdx) {
-  const carbons = getCarbonPositions(confIdx, 0);
+  const carbons = getCarbonPositions(confIdx);
   const aSigns = getASigns(confIdx);
   const BOND_LEN = 1.09; // C-H键长 Å
 
@@ -891,10 +890,13 @@ const energyChart = new Chart(chartCtx, {
         grid: { color: '#eee' }
       }
     },
-    onClick: (event, elements) => {
+    onClick: (event, elements, chart) => {
       if (elements.length > 0) {
         const el = elements[0];
-        const xVal = el.element?.$context?.parsed?.x ?? el.parsed?.x;
+        // 从数据集获取数据点
+        const ds = chart.data.datasets[el.datasetIndex];
+        const dataPt = ds.data[el.index];
+        const xVal = dataPt?.x;
         if (xVal !== undefined) {
           const idx = Math.round(xVal);
           if (idx >= 0 && idx < 7) {
@@ -1159,19 +1161,23 @@ window.addEventListener('keydown', (e) => {
 // ====================================================================
 
 function init() {
-  resize();
-  updateScene(currentConfIdx);
-  draw2DDiagram(currentConfIdx);
-  updateEnergyHighlight(currentConfIdx);
-  requestAnimationFrame(animate);
+  // 延迟以确保CSS布局已计算
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      resize();
+      updateScene(currentConfIdx);
+      draw2DDiagram(currentConfIdx);
+      updateEnergyHighlight(currentConfIdx);
+      requestAnimationFrame(animate);
+      console.log('✅ 环己烷构象翻转查看器已就绪');
+      console.log('   鼠标: 旋转/平移/缩放');
+      console.log('   键盘: 0-6 切换构象 | 空格 播放/暂停 | ←→ 前后切换 | T/F/S/R 视角');
+      console.log('   点击能量曲线数据点可切换构象');
+    });
+  });
 }
 
 init();
-
-console.log('✅ 环己烷构象翻转查看器已就绪');
-console.log('   鼠标: 旋转/平移/缩放');
-console.log('   键盘: 0-6 切换构象 | 空格 播放/暂停 | ←→ 前后切换 | T/F/S/R 视角');
-console.log('   点击能量曲线数据点可切换构象');
 </script>
 
 </body>
